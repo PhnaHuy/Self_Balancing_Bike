@@ -4,15 +4,14 @@
 //
 // Vòng lặp điều khiển: 5ms (200Hz) — không có delay() chặn
 // Telemetry: 50ms (20Hz) qua HC-05 Bluetooth
-// Giao thức: M:speed,angle\n | P:kp,ki,kd\n | CAL\n | SAVE\n | D:angle,gyro,nidec_frequency_hz\n
+// Giao thức: M:speed,angle\n | P:kp,ki,kd\n | CAL\n | SAVE\n | D:angle,gyro,pwm_wheel\n
 //
 // Sơ đồ chân (tham chiếu config.h):
 //   MPU6050 : SDA=A4, SCL=A5 (I2C phần cứng)
 //   HC-05   : TX→D0(RX), RX→D1(TX) (UART phần cứng)
-//   Nidec   : DIR=D4, BRAKE=D5, PFM=D3 (Timer2 OC2B)
+//   Nidec   : PWM=D3 (Timer2 OC2B), DIR=D4, BRAKE=D5
 //   L298N   : ENA=D6(PWM/Timer0), IN1=D7, IN2=D8
 //   Servo   : D9 (Timer1, thư viện Servo.h)
-//   Nidec FG: D2 (INT0, chưa kích hoạt trong phiên bản cơ bản)
 // =============================================================================
 #include <Arduino.h>
 #include "../shared/config.h"
@@ -114,7 +113,8 @@ void loop() {
     // --- 6. Áp dụng góc lái (Servo) ngay khi có lệnh M: (không phụ thuộc chu kỳ PID) ---
     servo_setAngle(g_steerAngle);
 
-    // --- 7. Kiểm tra watchdog mất tín hiệu điều khiển ---
+    // --- 7. Cập nhật giảm tốc mượt bánh đà & kiểm tra watchdog mất tín hiệu ---
+    actuators_tick(nowMs);
     checkCommandWatchdog(nowMs);
 
     // --- 8. Vòng lặp PID cân bằng — chỉ chạy đúng chu kỳ 5ms ---
@@ -132,7 +132,7 @@ void loop() {
             if (!g_failsafeActive) {
                 g_failsafeActive = true;
                 pid_reset();
-                actuators_stopAll();
+                actuators_smoothStopAll();
                 comm_sendAck("WARN:TILT_FAILSAFE");
             }
         }
@@ -151,8 +151,8 @@ void loop() {
             // 8d. Tính đầu ra PID
             float pidOut = pid_compute(setpoint, imu.angle, imu.gyroRate, dt_s);
 
-            // 8e. Đặt tốc độ bánh đà theo đầu ra PID
-            nidec_setControlOutput((int16_t)pidOut);
+            // 8e. Ánh xạ lệnh cân bằng sang DIR (D4), BRAKE (D5) & PWM (D3)
+            nidec_setWheelCmd((int16_t)pidOut);
 
             // 8f. Điều khiển bánh sau theo lệnh di chuyển
             l298n_setSpeed(g_moveSpeed);
@@ -163,7 +163,7 @@ void loop() {
     if ((nowMs - g_lastTeleMs) >= TELEMETRY_INTERVAL_MS) {
         g_lastTeleMs = nowMs;
         ImuData imu  = imu_getData();
-        comm_sendTelemetry(imu.angle, imu.gyroRate, nidec_getFrequencyHz());
+        comm_sendTelemetry(imu.angle, imu.gyroRate, nidec_getSignedPwm());
     }
 }
 

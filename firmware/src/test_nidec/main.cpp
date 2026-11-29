@@ -1,56 +1,105 @@
 // =============================================================================
-// test_nidec/main.cpp — PFM test for Nidec 24H055M020
+// test_nidec/main.cpp — Test PWM + giảm tốc an toàn cho Nidec 24H055M020
+// Chân: D3 (PWM), D4 (DIR), D5 (BRAKE) — dùng chung driver shared/nidec_pwm
+// Serial Monitor: 9600 baud, chọn Newline (\n) hoặc CRLF
 //
-// SAFETY:
-//   1. Secure the wheel on a stand and keep clear of rotating parts.
-//   2. Verify 12V supply polarity and the DIR/BRAKE/PFM wiring.
-//   3. Startup holds BRAKE=HIGH; test speed is limited to 1500 RPM.
-//
-// PFM: fixed 50% duty, frequency controls speed (RPM ≈ 0.15 * Hz).
-// No FG/HU/HV/HW feedback is used.
-//
-// Serial commands (9600 baud, newline):
-//   FW:150 / BW:300  -> forward/reverse, RPM
-//   BRAKE             -> electromagnetic brake
-//   COAST             -> release brake, no PFM pulses
-//   STOP              -> stop pulses without braking
-//   RAMP              -> gradual RPM test
-//   STATUS            -> print command frequency and estimated RPM
+// Lệnh test:
+//   PWM:<0..255>      -> đặt mức PWM trên D3 (dùng chế độ INV hiện tại)
+//   STOP              -> giảm tốc dần PWM về 0 (không chặn bằng millis())
+//   BRAKE:0 | BRAKE:1 -> đặt chân D5 = LOW (0) hoặc HIGH (1)
+//   DIR:0 | DIR:1     -> đặt chân D4 = LOW (0) hoặc HIGH (1)
+//   INV               -> đảo/không đảo giá trị duty (255 - val) ở chế độ PWM
+//   STATUS            -> in trạng thái hiện tại
 // =============================================================================
 #include <Arduino.h>
-#include "../shared/nidec_pfm.h"
+#include "../shared/nidec_pwm.h"
 
-#define RAMP_STEP_RPM         150
-#define RAMP_STEP_MS          100UL
-#define DIRECTION_DEADTIME_MS 5UL
-
-static int16_t g_currentRpm = 0;
-static int16_t g_currentFrequencyHz = 0;
-static bool g_directionForward = true;
-static bool g_braking = true;
-static char g_rxBuf[32];
+static char    g_rxBuf[32];
 static uint8_t g_rxIdx = 0;
 
-static void nidecSetRpm(int16_t rpm);
-static void nidecBrake();
-static void nidecCoast();
-static void runRampTest();
-static void printStatus();
-static void processCmd(char* cmd);
-static void printOutput(const __FlashStringHelper* prefix);
+static void printStatus() {
+    Serial.print(F("STATUS: mode="));
+    if (nidec_isDecelActive()) Serial.print(F("DECEL"));
+    else if (nidec_getMode() == NIDEC_MODE_STOP) Serial.print(F("STOP"));
+    else Serial.print(F("PWM"));
+
+    Serial.print(F(" cur="));
+    Serial.print(nidec_getCurrentPwm());
+    Serial.print(F(" target="));
+    Serial.print(nidec_getTargetPwm());
+    Serial.print(F(" dir="));
+    Serial.print(nidec_isDirHigh() ? 1 : 0);
+    Serial.print(F(" brake="));
+    Serial.print(nidec_isBrakeHigh() ? 1 : 0);
+    Serial.print(F(" inv="));
+    Serial.println(nidec_isInvertPwm() ? F("ON") : F("OFF"));
+}
+
+static void processCmd(char* cmd) {
+    if (strcmp(cmd, "STOP") == 0) {
+        if (nidec_getCurrentPwm() > 0) {
+            Serial.println(F("STOPPING (SMOOTH DECEL)..."));
+        } else {
+            Serial.println(F("MODE=STOP"));
+        }
+        nidec_startSmoothStop(NIDEC_PENDING_NONE);
+    } else if (strcmp(cmd, "INV") == 0) {
+        bool inv = nidec_toggleInvertPwm();
+        Serial.print(F("INV="));
+        Serial.println(inv ? F("ON") : F("OFF"));
+    } else if (strcmp(cmd, "STATUS") == 0) {
+        printStatus();
+    } else if (strncmp(cmd, "PWM:", 4) == 0) {
+        int v = constrain(atoi(cmd + 4), 0, 255);
+        if (v == 0) {
+            if (nidec_getCurrentPwm() > 0) {
+                Serial.println(F("STOPPING (SMOOTH DECEL)..."));
+            } else {
+                Serial.println(F("MODE=STOP"));
+            }
+            nidec_startSmoothStop(NIDEC_PENDING_NONE);
+        } else {
+            nidec_applyImmediatePwm((uint8_t)v);
+            uint8_t raw = nidec_getCurrentPwm();
+            bool inv = nidec_isInvertPwm();
+            Serial.print(F("MODE=PWM raw="));
+            Serial.print(raw);
+            Serial.print(F(" out="));
+            Serial.print(inv ? (uint8_t)(255 - raw) : raw);
+            Serial.println(inv ? F(" (INV)") : F(" (NORM)"));
+        }
+    } else if (strncmp(cmd, "BRAKE:", 6) == 0) {
+        bool newBrake = (atoi(cmd + 6) != 0);
+        if (nidec_getCurrentPwm() > 0 || nidec_isDecelActive()) {
+            Serial.println(F("STOPPING BEFORE BRAKE..."));
+            nidec_requestBrake(newBrake);
+        } else {
+            nidec_requestBrake(newBrake);
+            Serial.print(F("BRAKE="));
+            Serial.println(nidec_isBrakeHigh() ? 1 : 0);
+        }
+    } else if (strncmp(cmd, "DIR:", 4) == 0) {
+        bool newDir = (atoi(cmd + 4) != 0);
+        if (nidec_getCurrentPwm() > 0 || nidec_isDecelActive()) {
+            Serial.println(F("STOPPING BEFORE DIR..."));
+            nidec_requestDir(newDir);
+        } else {
+            nidec_requestDir(newDir);
+            Serial.print(F("DIR="));
+            Serial.println(nidec_isDirHigh() ? 1 : 0);
+        }
+    } else {
+        Serial.print(F("UNKNOWN:"));
+        Serial.println(cmd);
+    }
+}
 
 void setup() {
     Serial.begin(9600);
-    pinMode(PIN_NIDEC_DIR, OUTPUT);
-    pinMode(PIN_NIDEC_BRAKE, OUTPUT);
-    nidec_pfm_init();
-    digitalWrite(PIN_NIDEC_DIR, HIGH);
-    nidecBrake();
+    nidec_pwm_init();
 
-    Serial.println(F("NIDEC 24H PFM TEST — SECURE WHEEL ON STAND"));
-    Serial.println(F("PFM 50% duty; FW:<rpm> | BW:<rpm> | BRAKE | COAST | STOP | RAMP | STATUS"));
-    Serial.print(F("MAX_RPM: "));
-    Serial.println(NIDEC_MAX_RPM);
+    Serial.println(F("NIDEC 24H055M020 PWM DECEL TEST READY"));
+    Serial.println(F("CMD: PWM:<0..255> | STOP | BRAKE:<0|1> | DIR:<0|1> | INV | STATUS"));
 }
 
 void loop() {
@@ -67,120 +116,13 @@ void loop() {
             g_rxIdx = 0;
         }
     }
-}
 
-static void nidecSetRpm(int16_t rpm) {
-    rpm = (int16_t)constrain(rpm, -NIDEC_MAX_RPM, NIDEC_MAX_RPM);
-    if (rpm == 0) {
-        nidec_pfm_stop();
-        digitalWrite(PIN_NIDEC_BRAKE, LOW);
-        g_currentRpm = 0;
-        g_currentFrequencyHz = 0;
-        g_braking = false;
-        return;
-    }
+    bool decelBefore = nidec_isDecelActive();
+    nidec_updateDecel(millis());
+    bool decelAfter = nidec_isDecelActive();
 
-    bool requestedDirectionForward = rpm > 0;
-    nidec_pfm_stop();
-    digitalWrite(PIN_NIDEC_BRAKE, LOW);
-    if (requestedDirectionForward != g_directionForward) {
-        digitalWrite(PIN_NIDEC_DIR, requestedDirectionForward ? HIGH : LOW);
-        g_directionForward = requestedDirectionForward;
-        delay(DIRECTION_DEADTIME_MS);
-    }
-
-    uint16_t requestedFrequencyHz = ((uint32_t)abs(rpm) * NIDEC_MAX_FREQUENCY_HZ
-                                   + NIDEC_MAX_RPM / 2)
-                                  / NIDEC_MAX_RPM;
-    uint16_t actualFrequencyHz = nidec_pfm_setFrequency(requestedFrequencyHz);
-    g_currentRpm = rpm;
-    g_currentFrequencyHz = requestedDirectionForward
-        ? (int16_t)actualFrequencyHz
-        : -(int16_t)actualFrequencyHz;
-    g_braking = false;
-    printOutput(F("NIDEC: "));
-}
-
-static void nidecBrake() {
-    nidec_pfm_stop();
-    digitalWrite(PIN_NIDEC_BRAKE, HIGH);
-    g_currentRpm = 0;
-    g_currentFrequencyHz = 0;
-    g_braking = true;
-    Serial.println(F("NIDEC: BRAKE ON (PFM off)"));
-}
-
-static void nidecCoast() {
-    nidec_pfm_stop();
-    digitalWrite(PIN_NIDEC_BRAKE, LOW);
-    g_currentRpm = 0;
-    g_currentFrequencyHz = 0;
-    g_braking = false;
-    Serial.println(F("NIDEC: COAST (PFM off)"));
-}
-
-static void runRampTest() {
-    Serial.println(F("RAMP: 0 -> 1500 -> 0 RPM, then reverse"));
-    for (int16_t rpm = 0; rpm <= NIDEC_MAX_RPM; rpm += RAMP_STEP_RPM) {
-        nidecSetRpm(rpm);
-        delay(RAMP_STEP_MS);
-    }
-    for (int16_t rpm = NIDEC_MAX_RPM; rpm >= 0; rpm -= RAMP_STEP_RPM) {
-        nidecSetRpm(rpm);
-        delay(RAMP_STEP_MS);
-    }
-    for (int16_t rpm = 0; rpm >= -NIDEC_MAX_RPM; rpm -= RAMP_STEP_RPM) {
-        nidecSetRpm(rpm);
-        delay(RAMP_STEP_MS);
-    }
-    for (int16_t rpm = -NIDEC_MAX_RPM; rpm <= 0; rpm += RAMP_STEP_RPM) {
-        nidecSetRpm(rpm);
-        delay(RAMP_STEP_MS);
-    }
-    nidecBrake();
-    Serial.println(F("RAMP DONE — BRAKE ON"));
-}
-
-static void printOutput(const __FlashStringHelper* prefix) {
-    Serial.print(prefix);
-    Serial.print(F("rpm="));
-    Serial.print(g_currentRpm);
-    Serial.print(F(" freq="));
-    Serial.print(g_currentFrequencyHz);
-    Serial.println(F("Hz duty=50%"));
-}
-
-static void printStatus() {
-    Serial.print(F("STATUS: rpm="));
-    Serial.print(g_currentRpm);
-    Serial.print(F(" freq="));
-    Serial.print(g_currentFrequencyHz);
-    Serial.print(F("Hz brake="));
-    Serial.print(g_braking ? F("ON") : F("OFF"));
-    Serial.print(F(" dir="));
-    Serial.println(g_directionForward ? F("FW") : F("BW"));
-}
-
-static void processCmd(char* cmd) {
-    if (strncmp(cmd, "FW:", 3) == 0) {
-        int16_t rpm = (int16_t)constrain(atoi(cmd + 3), 0, NIDEC_MAX_RPM);
-        nidecSetRpm(rpm);
-    } else if (strncmp(cmd, "BW:", 3) == 0) {
-        int16_t rpm = (int16_t)constrain(atoi(cmd + 3), 0, NIDEC_MAX_RPM);
-        nidecSetRpm(-rpm);
-    } else if (strcmp(cmd, "BRAKE") == 0) {
-        nidecBrake();
-    } else if (strcmp(cmd, "COAST") == 0) {
-        nidecCoast();
-    } else if (strcmp(cmd, "STOP") == 0) {
-        nidecSetRpm(0);
-        Serial.println(F("NIDEC: STOP (PFM off, no brake)"));
-    } else if (strcmp(cmd, "RAMP") == 0) {
-        runRampTest();
-    } else if (strcmp(cmd, "STATUS") == 0) {
+    if (decelBefore && !decelAfter && nidec_getCurrentPwm() == 0) {
+        Serial.println(F("MODE=STOP"));
         printStatus();
-    } else {
-        Serial.print(F("UNKNOWN CMD: "));
-        Serial.println(cmd);
     }
 }

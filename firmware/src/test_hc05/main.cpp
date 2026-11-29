@@ -14,7 +14,7 @@
 // =============================================================================
 #include <Arduino.h>
 
-#define HC05_BAUD_RATE 38400
+#define HC05_BAUD_RATE 9600
 #define FAKE_TELE_INTERVAL_MS 1000UL
 
 static char   g_rxBuf[64];

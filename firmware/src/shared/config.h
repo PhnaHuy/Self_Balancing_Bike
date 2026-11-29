@@ -9,12 +9,11 @@
 //   SDA = A4,  SCL = A5
 
 // Nidec 24H055M020 — Bánh đà (Reaction Wheel)
-// Tín hiệu PFM 50% duty, thay đổi tần số trên Timer2 OC2B / D3.
-// BRAKE = LOW  → nhả phanh (motor quay tự do)
-// BRAKE = HIGH → hãm phanh điện từ
-#define PIN_NIDEC_DIR       4   // Chiều quay: HIGH = tiến, LOW = lùi
-#define PIN_NIDEC_BRAKE     5   // Hãm phanh: HIGH = phanh, LOW = nhả
-#define PIN_NIDEC_PFM       3   // Xung PFM 50% duty, Timer2 OC2B
+// Chế độ PWM (analogWrite) trên chân D3 (Timer2 OC2B), hỗ trợ đảo xung INV (255 - duty)
+// và giảm tốc dần không chặn (millis()) khi STOP / đổi DIR / đổi BRAKE / Fail-Safe.
+#define PIN_NIDEC_PWM       3   // Xung PWM điều tốc (Timer2 OC2B)
+#define PIN_NIDEC_DIR       4   // Chiều quay: HIGH = thuận, LOW = ngược
+#define PIN_NIDEC_BRAKE     5   // Phanh / Nhả phanh (D5)
 
 // L298N — Bánh sau (Drive Wheel, Motor giảm tốc)
 // IN1/IN2 xác định chiều, ENA = PWM tốc độ
@@ -48,11 +47,11 @@
 #define TILT_FAILSAFE_DEG   35.0f    // Góc nghiêng vượt ±35° → Fail-Safe ngắt toàn bộ
 #define INTEGRAL_CLAMP      150.0f   // Giới hạn tích phân chống windup
 
-// --- Giới hạn lệnh tốc độ Nidec ---
-#define NIDEC_CONTROL_OUTPUT_MAX 200
-#define NIDEC_MAX_FREQUENCY_HZ   10000
-#define NIDEC_MAX_RPM            1500
-#define NIDEC_DIRECTION_DEADTIME_US 5000UL
+// --- Giới hạn PWM & Giảm tốc an toàn Nidec 24H055M020 ---
+#define NIDEC_PWM_MAX_OUT        200    // Giới hạn độ rộng xung tối đa (0..255) bảo vệ quá dòng
+#define NIDEC_DECEL_STEP_PWM     5      // Bước giảm PWM mỗi lần cập nhật khi dừng mềm
+#define NIDEC_DECEL_INTERVAL_MS  20UL   // Chu kỳ giảm PWM (ms, không chặn)
+#define NIDEC_DEFAULT_INVERT_PWM false  // Cờ đảo xung mặc định (false = NORM, true = 255 - duty)
 
 // L298N bánh sau
 #define L298N_MAX_DUTY      180   // Giới hạn duty cycle tối đa (~70%) bảo vệ motor ở nguồn 3S 11.1V

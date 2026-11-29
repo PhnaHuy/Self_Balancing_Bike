@@ -1,6 +1,6 @@
 // =============================================================================
 // actuators.h — Module M6: Actuator & Power Drive Module
-// Điều khiển: Nidec 24H055M020 (bánh đà), L298N + motor giảm tốc (bánh sau), Servo (lái)
+// Điều khiển: Nidec 24H055M020 (bánh đà PWM), L298N (bánh sau), Servo (lái)
 // =============================================================================
 #pragma once
 #include <Arduino.h>
@@ -9,20 +9,23 @@
 // Phải gọi trong setup() TRƯỚC khi cấp nguồn motor
 void actuators_init();
 
-// --- Nidec 24H055M020 (Bánh đà / Reaction Wheel) ---
-// Điều khiển bằng PFM 50% duty + DIR + BRAKE.
-// controlOutput [-NIDEC_CONTROL_OUTPUT_MAX, +NIDEC_CONTROL_OUTPUT_MAX] ánh xạ sang 0..10kHz.
-void nidec_setControlOutput(int16_t controlOutput);
+// Cập nhật tác vụ không chặn cho cơ cấu chấp hành (giảm tốc dần bánh đà)
+// Gọi mỗi chu kỳ loop() với millis()
+void actuators_tick(uint32_t nowMs);
 
-// Hãm phanh điện từ tức thì (BRAKE=HIGH, không phát xung PFM)
-// Dùng khi fail-safe hoặc dừng khẩn cấp
-void nidec_brake();
+// --- Nidec 24H055M020 (Bánh đà / Reaction Wheel — PWM trên D3) ---
+// Ánh xạ tín hiệu điều khiển bánh đà có dấu [-NIDEC_PWM_MAX_OUT, +NIDEC_PWM_MAX_OUT]
+// sang DIR (D4), BRAKE (D5) và xung PWM trên D3 có kẹp biên an toàn.
+void nidec_setWheelCmd(int16_t wheelCmd);
 
-// Nhả phanh, motor quay tự do (BRAKE=LOW, không phát xung PFM)
-void nidec_coast();
+// Giảm tốc dần PWM về 0 rồi đóng phanh (không chặn, dùng khi Fail-Safe / mất kết nối)
+void nidec_smoothBrake();
 
-// Lấy tần số PFM có dấu hiện đang yêu cầu (Hz; dấu biểu thị chiều quay)
-int16_t nidec_getFrequencyHz();
+// Hãm phanh điện từ tức thì (chỉ dùng khi khởi tạo hoặc dừng tĩnh)
+void nidec_brakeImmediate();
+
+// Lấy giá trị PWM có dấu hiện tại của bánh đà (gửi lên telemetry)
+int16_t nidec_getSignedPwm();
 
 // --- L298N (Bánh sau / Drive Wheel) ---
 // speed: [-L298N_MAX_DUTY, +L298N_MAX_DUTY], 0 = dừng
@@ -30,11 +33,13 @@ void l298n_setSpeed(int16_t speed);
 
 // --- Servo (Bánh trước / Steering) ---
 // angle: góc tuyệt đối [SERVO_MIN_DEG, SERVO_MAX_DEG]
-// trimDeg: bù lệch tâm cơ học (cộng thêm vào angle trung tâm)
 void servo_setAngle(uint8_t angle);
 
-// Khởi tạo Servo và trả về vị trí trung tâm
+// Trả về vị trí trung tâm
 void servo_center();
 
-// Dừng toàn bộ cơ cấu chấp hành (fail-safe)
+// Dừng toàn bộ cơ cấu chấp hành theo chế độ giảm tốc mượt không chặn (Fail-Safe)
+void actuators_smoothStopAll();
+
+// Dừng tức thì toàn bộ cơ cấu chấp hành (chỉ dùng trong setup / trước khi CAL)
 void actuators_stopAll();
