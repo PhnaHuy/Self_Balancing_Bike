@@ -9,7 +9,7 @@
 
 // Nidec 24H055M020 — Bánh đà (Reaction Wheel)
 // BRAKE được nối cố định lên 5V, firmware chỉ điều khiển PWM và DIR.
-#define PIN_NIDEC_PWM       5   // Xung PWM điều tốc (Timer0 OC0B)
+#define PIN_NIDEC_PWM       3   // Xung PWM điều tốc (Timer0 OC0B)
 #define PIN_NIDEC_DIR       4   // Chiều quay
 
 // L298N — Bánh sau (Drive Wheel, Motor giảm tốc)
