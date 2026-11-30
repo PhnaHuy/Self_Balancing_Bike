@@ -76,6 +76,9 @@ partial class MainForm
     private Button btnSendPid;
     private Button btnCalibrate;
     private Button btnSaveEeprom;
+    private Button btnStartBalance;
+    private Button btnStopBalance;
+    private Button btnToggleSign;
 
     // Serial Terminal / Log
     private Panel pnlLogCard;
@@ -150,7 +153,7 @@ partial class MainForm
         numKd = new NumericUpDown();
         btnSendPid = new Button();
         btnCalibrate = new Button();
-        btnSaveEeprom = new Button();
+        btnSaveEeprom = new Button(); btnStartBalance = new Button(); btnStopBalance = new Button(); btnToggleSign = new Button();
         lblKeyboardHint = new Label();
         pnlControlCard = new Panel();
         lblControlHeader = new Label();
@@ -692,7 +695,7 @@ partial class MainForm
         pnlPidCard.Controls.Add(numKd);
         pnlPidCard.Controls.Add(btnSendPid);
         pnlPidCard.Controls.Add(btnCalibrate);
-        pnlPidCard.Controls.Add(btnSaveEeprom);
+        pnlPidCard.Controls.Add(btnSaveEeprom); pnlPidCard.Controls.Add(btnStartBalance); pnlPidCard.Controls.Add(btnStopBalance); pnlPidCard.Controls.Add(btnToggleSign);
         pnlPidCard.Controls.Add(lblKeyboardHint);
         pnlPidCard.Dock = DockStyle.Fill;
         pnlPidCard.Location = new Point(11, 540);
@@ -722,7 +725,7 @@ partial class MainForm
         lblKp.Name = "lblKp";
         lblKp.Size = new Size(111, 20);
         lblKp.TabIndex = 1;
-        lblKp.Text = "Kp (Hệ số tỉ lệ):";
+        lblKp.Text = "K1 (Hệ số góc):";
         // 
         // numKp
         // 
@@ -732,11 +735,11 @@ partial class MainForm
         numKp.Increment = new decimal(new int[] { 5, 0, 0, 65536 });
         numKp.Location = new Point(206, 47);
         numKp.Margin = new Padding(3, 4, 3, 4);
-        numKp.Maximum = new decimal(new int[] { 200, 0, 0, 0 });
+        numKp.Maximum = new decimal(new int[] { 300, 0, 0, 0 });
         numKp.Name = "numKp";
         numKp.Size = new Size(91, 27);
         numKp.TabIndex = 2;
-        numKp.Value = new decimal(new int[] { 3500, 0, 0, 131072 });
+        numKp.Value = new decimal(new int[] { 4000, 0, 0, 131072 });
         // 
         // lblKi
         // 
@@ -747,7 +750,7 @@ partial class MainForm
         lblKi.Name = "lblKi";
         lblKi.Size = new Size(142, 20);
         lblKi.TabIndex = 3;
-        lblKi.Text = "Ki (Hệ số tích phân):";
+        lblKi.Text = "K2 (Vận tốc góc):";
         // 
         // numKi
         // 
@@ -761,7 +764,7 @@ partial class MainForm
         numKi.Name = "numKi";
         numKi.Size = new Size(91, 27);
         numKi.TabIndex = 4;
-        numKi.Value = new decimal(new int[] { 60, 0, 0, 131072 });
+        numKi.Value = new decimal(new int[] { 300, 0, 0, 131072 });
         // 
         // lblKd
         // 
@@ -772,7 +775,7 @@ partial class MainForm
         lblKd.Name = "lblKd";
         lblKd.Size = new Size(134, 20);
         lblKd.TabIndex = 5;
-        lblKd.Text = "Kd (Hệ số vi phân):";
+        lblKd.Text = "K3 (Tích phân):";
         // 
         // numKd
         // 
@@ -786,7 +789,7 @@ partial class MainForm
         numKd.Name = "numKd";
         numKd.Size = new Size(91, 27);
         numKd.TabIndex = 6;
-        numKd.Value = new decimal(new int[] { 125, 0, 0, 131072 });
+        numKd.Value = new decimal(new int[] { 0, 0, 0, 131072 });
         // 
         // btnSendPid
         // 
@@ -834,14 +837,14 @@ partial class MainForm
         btnSaveEeprom.Size = new Size(223, 48);
         btnSaveEeprom.TabIndex = 9;
         btnSaveEeprom.Text = "💾 LƯU EEPROM (SAVE)";
-        btnSaveEeprom.UseVisualStyleBackColor = false;
+        btnSaveEeprom.UseVisualStyleBackColor = false; btnStartBalance.BackColor = Color.FromArgb(39, 174, 96); btnStartBalance.Cursor = Cursors.Hand; btnStartBalance.FlatAppearance.BorderSize = 0; btnStartBalance.FlatStyle = FlatStyle.Flat; btnStartBalance.Font = new Font("Segoe UI", 9F, FontStyle.Bold); btnStartBalance.ForeColor = Color.White; btnStartBalance.Location = new Point(23, 242); btnStartBalance.Name = "btnStartBalance"; btnStartBalance.Size = new Size(155, 40); btnStartBalance.TabIndex = 10; btnStartBalance.Text = "▶ BẬT CÂN BẰNG (GO)"; btnStartBalance.UseVisualStyleBackColor = false; btnStopBalance.BackColor = Color.FromArgb(192, 57, 43); btnStopBalance.Cursor = Cursors.Hand; btnStopBalance.FlatAppearance.BorderSize = 0; btnStopBalance.FlatStyle = FlatStyle.Flat; btnStopBalance.Font = new Font("Segoe UI", 9F, FontStyle.Bold); btnStopBalance.ForeColor = Color.White; btnStopBalance.Location = new Point(185, 242); btnStopBalance.Name = "btnStopBalance"; btnStopBalance.Size = new Size(155, 40); btnStopBalance.TabIndex = 11; btnStopBalance.Text = "⏹ TẮT (STOP)"; btnStopBalance.UseVisualStyleBackColor = false; btnToggleSign.BackColor = Color.FromArgb(35, 44, 62); btnToggleSign.Cursor = Cursors.Hand; btnToggleSign.FlatAppearance.BorderColor = Color.FromArgb(50, 62, 85); btnToggleSign.FlatStyle = FlatStyle.Flat; btnToggleSign.Font = new Font("Segoe UI", 9F, FontStyle.Bold); btnToggleSign.ForeColor = Color.FromArgb(0, 168, 255); btnToggleSign.Location = new Point(347, 242); btnToggleSign.Name = "btnToggleSign"; btnToggleSign.Size = new Size(139, 40); btnToggleSign.TabIndex = 12; btnToggleSign.Text = "🔄 ĐẢO (SIGN)"; btnToggleSign.UseVisualStyleBackColor = false;
         // 
         // lblKeyboardHint
         // 
         lblKeyboardHint.AutoSize = true;
         lblKeyboardHint.Font = new Font("Segoe UI", 9F);
         lblKeyboardHint.ForeColor = Color.FromArgb(105, 120, 145);
-        lblKeyboardHint.Location = new Point(23, 247);
+        lblKeyboardHint.Location = new Point(23, 294);
         lblKeyboardHint.Name = "lblKeyboardHint";
         lblKeyboardHint.Size = new Size(525, 20);
         lblKeyboardHint.TabIndex = 10;

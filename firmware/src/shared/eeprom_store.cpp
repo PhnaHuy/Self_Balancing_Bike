@@ -1,52 +1,49 @@
-// =============================================================================
-// eeprom_store.cpp — Module M7: EEPROM Read/Write
-// Dùng EEPROM.update() thay EEPROM.write() để bảo vệ tuổi thọ EEPROM
-// (ATmega328P: ~100.000 chu kỳ ghi/xóa mỗi địa chỉ)
-// =============================================================================
 #include "eeprom_store.h"
 #include "config.h"
 #include <EEPROM.h>
 
-// Hàm nội bộ ghi float vào EEPROM tại địa chỉ addr
-static void writeFloat(int addr, float val) {
-    EEPROM.update(addr,     ((uint8_t*)&val)[0]);
-    EEPROM.update(addr + 1, ((uint8_t*)&val)[1]);
-    EEPROM.update(addr + 2, ((uint8_t*)&val)[2]);
-    EEPROM.update(addr + 3, ((uint8_t*)&val)[3]);
+struct Record {
+    uint8_t  magic;
+    Settings data;
+    uint8_t  checksum;
+};
+
+static uint8_t checksumOf(const Settings& s) {
+    const uint8_t* p = reinterpret_cast<const uint8_t*>(&s);
+    uint8_t c = 0x5A;
+    for (size_t i = 0; i < sizeof(Settings); i++) c = (uint8_t)((c << 1) | (c >> 7)) ^ p[i];
+    return c;
 }
 
-// Hàm nội bộ đọc float từ EEPROM tại địa chỉ addr
-static float readFloat(int addr) {
-    float val;
-    ((uint8_t*)&val)[0] = EEPROM.read(addr);
-    ((uint8_t*)&val)[1] = EEPROM.read(addr + 1);
-    ((uint8_t*)&val)[2] = EEPROM.read(addr + 2);
-    ((uint8_t*)&val)[3] = EEPROM.read(addr + 3);
-    return val;
+static bool inRange(float v, float lo, float hi) { return isfinite(v) && v >= lo && v <= hi; }
+
+void eeprom_defaults(Settings& s) {
+    memset(&s, 0, sizeof(s));
+    s.gains.k1 = BAL_DEFAULT_K1;
+    s.gains.k2 = BAL_DEFAULT_K2;
+    s.gains.k3 = BAL_DEFAULT_K3;
+    s.gains.kt = BAL_DEFAULT_KT;
+    s.wheelSign = WHEEL_DEFAULT_SIGN;
+    s.calibrated = false;
 }
 
-bool eeprom_load(EepromConfig* cfg) {
-    uint8_t magic = EEPROM.read(EEPROM_ADDR_MAGIC);
-    if (magic != EEPROM_VALID_MAGIC && magic != EEPROM_VALID_MAGIC_V1) {
-        return false;  // EEPROM chưa được ghi lần nào, dùng default
-    }
-    cfg->pid.kp      = readFloat(EEPROM_ADDR_KP);
-    cfg->pid.ki      = readFloat(EEPROM_ADDR_KI);
-    cfg->pid.kd      = readFloat(EEPROM_ADDR_KD);
-    cfg->angleOffset = readFloat(EEPROM_ADDR_OFFSET);
-    cfg->gyroBiasDps = (magic == EEPROM_VALID_MAGIC)
-        ? readFloat(EEPROM_ADDR_GYRO_BIAS)
-        : 0.0f;
+bool eeprom_load(Settings& s) {
+    Record r;
+    EEPROM.get(EEPROM_ADDR_DATA, r);
+    if (r.magic != EEPROM_VALID_MAGIC || r.checksum != checksumOf(r.data)) return false;
+    const Settings& d = r.data;
+    if (!inRange(d.gains.k1, 0, BAL_K1_MAX) || !inRange(d.gains.k2, 0, BAL_K2_MAX) ||
+        !inRange(d.gains.k3, 0, BAL_K3_MAX) || !inRange(d.gains.kt, 0, BAL_KT_MAX) ||
+        !inRange(d.angleOffset, -CAL_MAX_OFFSET_DEG, CAL_MAX_OFFSET_DEG) ||
+        !inRange(d.gyroBias, -50, 50) || (d.wheelSign != 1 && d.wheelSign != -1)) return false;
+    s = d;
     return true;
 }
 
-void eeprom_save(const EepromConfig& cfg) {
-    EEPROM.update(EEPROM_ADDR_MAGIC, 0x00);
-    writeFloat(EEPROM_ADDR_KP,     cfg.pid.kp);
-    writeFloat(EEPROM_ADDR_KI,     cfg.pid.ki);
-    writeFloat(EEPROM_ADDR_KD,     cfg.pid.kd);
-    writeFloat(EEPROM_ADDR_OFFSET, cfg.angleOffset);
-    writeFloat(EEPROM_ADDR_GYRO_BIAS, cfg.gyroBiasDps);
-    // Ghi magic byte cuối cùng (đảm bảo dữ liệu hoàn chỉnh trước khi đánh dấu valid)
-    EEPROM.update(EEPROM_ADDR_MAGIC, EEPROM_VALID_MAGIC);
+void eeprom_save(const Settings& s) {
+    Record r;
+    r.magic = EEPROM_VALID_MAGIC;
+    r.data = s;
+    r.checksum = checksumOf(r.data);
+    EEPROM.put(EEPROM_ADDR_DATA, r);
 }

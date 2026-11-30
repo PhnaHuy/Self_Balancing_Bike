@@ -1,122 +1,106 @@
-// =============================================================================
-// imu.cpp — Module M4: IMU Sensing & Angle Estimation
-// MPU6050 đọc qua thư viện electroniccats/MPU6050
-// Complementary Filter: angle = alpha*(angle + gyro*dt) + (1-alpha)*accel_angle
-// =============================================================================
 #include "imu.h"
 #include "config.h"
 #include <Wire.h>
-#include <MPU6050.h>
 
-static MPU6050  g_mpu(MPU6050_I2C_ADDR);
-static ImuData  g_data     = {0.0f, 0.0f, false};
-static float    g_offset   = 0.0f;
-static float    g_gyroBiasDps = 0.0f;
-static bool     g_firstRun = true;
+#define REG_CONFIG        0x1A
+#define REG_GYRO_CONFIG   0x1B
+#define REG_ACCEL_CONFIG  0x1C
+#define REG_ACCEL_XOUT_H  0x3B
+#define REG_PWR_MGMT_1    0x6B
+#define GYRO_LSB_PER_DPS  131.0f   // thang ±250°/s
 
-#define ACCEL_SCALE_G       16384.0f   // ±2g range: 16384 LSB/g
-#define GYRO_SCALE_DPS      131.0f     // ±250°/s range: 131 LSB/(°/s)
+static float g_angle    = 0.0f;
+static float g_gyroFilt = 0.0f;
+static float g_bias     = 0.0f;
+static bool  g_filterReady = false;
 
-bool imu_init() {
-    Wire.begin();
-    delay(100);                 // Chờ bộ dao động nội (PLL) và mạch reset MPU6050 ổn định
-    Wire.setClock(100000UL);    // 100kHz để ổn định tín hiệu I2C trên dây cắm thực tế
-
-    // Kiểm tra ping I2C vật lý tại địa chỉ 0x68
+static bool writeReg(uint8_t reg, uint8_t val) {
     Wire.beginTransmission(MPU6050_I2C_ADDR);
-    if (Wire.endTransmission() != 0) {
-        return false;
+    Wire.write(reg);
+    Wire.write(val);
+    return Wire.endTransmission() == 0;
+}
+
+// Trả về góc gia tốc (°) và tốc độ góc thô (°/s, chưa trừ bias)
+static bool readSample(float& accAngle, float& gyroRaw) {
+    Wire.beginTransmission(MPU6050_I2C_ADDR);
+    Wire.write(REG_ACCEL_XOUT_H);
+    if (Wire.endTransmission(false) != 0) return false;
+    if (Wire.requestFrom((uint8_t)MPU6050_I2C_ADDR, (uint8_t)14) != 14) return false;
+
+    int16_t v[7];  // ax, ay, az, temp, gx, gy, gz
+    for (uint8_t i = 0; i < 7; i++) {
+        uint8_t hi = Wire.read();
+        uint8_t lo = Wire.read();
+        v[i] = (int16_t)(((uint16_t)hi << 8) | lo);
     }
+    // Cả 3 trục gia tốc bằng 0: cảm biến bị reset (đang sleep) hoặc dữ liệu hỏng
+    if (v[0] == 0 && v[1] == 0 && v[2] == 0) return false;
 
-    g_mpu.initialize();
-
-    // Bỏ qua kiểm tra cứng WHO_AM_I (testConnection) để tương thích các chip clone
-    // (0x70, 0x72, 0x98...) vẫn giao tiếp bình thường tại địa chỉ I2C 0x68
-    if (!g_mpu.testConnection()) {
-        Serial.print(F("WARN:MPU6050_WHO_AM_I=0x"));
-        Serial.println(g_mpu.getDeviceID(), HEX);
-    }
-
-    // Cấu hình dải đo an toàn cho xe cân bằng
-    g_mpu.setFullScaleAccelRange(MPU6050_ACCEL_FS_2);    // ±2g
-    g_mpu.setFullScaleGyroRange(MPU6050_GYRO_FS_250);    // ±250°/s
-    g_mpu.setDLPFMode(MPU6050_DLPF_BW_42);               // Digital Low-Pass Filter 42Hz
-
-    g_data.valid = true;
-    g_firstRun   = true;
+    float ax = (float)v[0];
+    if (IMU_FLIP_AX) ax = -ax;   // ép sang float trước nên -32768 không bị tràn
+    accAngle = atan2f(ax, (float)v[2]) * (float)RAD_TO_DEG;
+    gyroRaw  = (float)v[5] / GYRO_LSB_PER_DPS;
     return true;
 }
 
-void imu_update(uint32_t dt_us) {
-    if (!g_data.valid) return;
+bool imu_init() {
+    Wire.begin();
+    delay(100);
+    Wire.setClock(100000UL);
+#if defined(WIRE_HAS_TIMEOUT)
+    Wire.setWireTimeout(3000, true);   // Không để bus I2C treo vòng điều khiển
+#endif
+    bool ok = writeReg(REG_PWR_MGMT_1, 0x01);       // đánh thức, clock theo gyro X
+    delay(50);
+    ok = ok && writeReg(REG_CONFIG, 0x03);          // DLPF khoảng 42Hz
+    ok = ok && writeReg(REG_GYRO_CONFIG, 0x00);     // ±250°/s
+    ok = ok && writeReg(REG_ACCEL_CONFIG, 0x00);    // ±2g
+    delay(50);
+    g_filterReady = false;
+    return ok;
+}
 
-    int16_t ax, ay, az, gx, gy, gz;
-    g_mpu.getMotion6(&ax, &ay, &az, &gx, &gy, &gz);
-
-    // Vận tốc góc quanh trục nghiêng của IMU (gyro Y)
-    float gyroRateDps = (float)gy / GYRO_SCALE_DPS - g_gyroBiasDps;
-
-    // Góc ước lượng từ Accelerometer (atan2 cho góc không bị giới hạn 0-90°)
-    float accelAngle = atan2f((float)ax, (float)az) * (180.0f / M_PI);
-
-    float dt_s = (float)dt_us / 1e6f;
-
-    if (g_firstRun) {
-        // Lần đầu: khởi tạo góc từ accelerometer (tránh giật khởi động)
-        g_data.angle   = accelAngle - g_offset;
-        g_firstRun     = false;
+bool imu_update(float dt_s, ImuData& out) {
+    float acc, gyro;
+    if (!readSample(acc, gyro)) return false;
+    gyro -= g_bias;
+    if (!g_filterReady) {
+        g_angle    = acc;
+        g_gyroFilt = gyro;
+        g_filterReady = true;
     } else {
-        float alpha = COMP_FILTER_TIME_CONSTANT_S / (COMP_FILTER_TIME_CONSTANT_S + dt_s);
-        float accelAngleCorrected = accelAngle - g_offset;
-        g_data.angle = alpha * (g_data.angle + gyroRateDps * dt_s)
-                     + (1.0f - alpha) * accelAngleCorrected;
+        float a = COMP_FILTER_TIME_CONSTANT_S / (COMP_FILTER_TIME_CONSTANT_S + dt_s);
+        g_angle    = a * (g_angle + gyro * dt_s) + (1.0f - a) * acc;
+        g_gyroFilt = COMP_FILTER_GYRO_LPF * gyro + (1.0f - COMP_FILTER_GYRO_LPF) * g_gyroFilt;
     }
-
-    g_data.gyroRate = gyroRateDps;
+    out.angleDeg = g_angle;
+    out.gyroDps  = g_gyroFilt;
+    return true;
 }
 
-ImuData imu_getData() {
-    return g_data;
-}
+void imu_resetFilter()           { g_filterReady = false; }
+void imu_setGyroBias(float bias) { g_bias = bias; }
 
-float imu_calibrate(uint8_t numSamples) {
-    // Warm-up: đọc vài mẫu để bộ lọc DLPF ổn định
-    for (uint8_t i = 0; i < 20; i++) {
-        g_mpu.getMotion6(nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
-        delayMicroseconds(5000);  // OK dùng delay trong hàm calibrate vì không trong vòng lặp chính
+bool imu_calibrate(float& offsetDeg, float& gyroBiasDps) {
+    float accSum = 0, gyroSum = 0, gMin = 1000, gMax = -1000;
+    for (uint16_t i = 0; i < CAL_SAMPLES; i++) {
+        float acc, gyro;
+        if (!readSample(acc, gyro)) return false;
+        accSum  += acc;
+        gyroSum += gyro;
+        if (gyro < gMin) gMin = gyro;
+        if (gyro > gMax) gMax = gyro;
+        delay(5);
     }
+    if ((gMax - gMin) > CAL_MAX_GYRO_SPAN_DPS) return false;
+    float offset = accSum / CAL_SAMPLES;
+    if (fabs(offset) > CAL_MAX_OFFSET_DEG) return false;
 
-    float sumAngle = 0.0f;
-    float sumGyroRate = 0.0f;
-    int16_t ax, ay, az, gx, gy, gz;
-    for (uint8_t i = 0; i < numSamples; i++) {
-        g_mpu.getMotion6(&ax, &ay, &az, &gx, &gy, &gz);
-        sumAngle += atan2f((float)ax, (float)az) * (180.0f / M_PI);
-        sumGyroRate += (float)gy / GYRO_SCALE_DPS;
-        delayMicroseconds(5000);
-    }
-
-    g_offset   = sumAngle / (float)numSamples;
-    g_gyroBiasDps = sumGyroRate / (float)numSamples;
-    g_data.angle = 0.0f;
-    g_data.gyroRate = 0.0f;
-    g_firstRun = true;  // reset filter sau calibration
-    return g_offset;
-}
-
-void imu_setOffset(float offset) {
-    g_offset   = offset;
-    g_firstRun = true;
-}
-
-float imu_getOffset() {
-    return g_offset;
-}
-
-void imu_setGyroBias(float biasDps) {
-    g_gyroBiasDps = biasDps;
-}
-
-float imu_getGyroBias() {
-    return g_gyroBiasDps;
+    offsetDeg   = offset;
+    gyroBiasDps = gyroSum / CAL_SAMPLES;
+    g_bias      = gyroBiasDps;
+    g_angle     = offset;
+    g_filterReady = true;
+    return true;
 }

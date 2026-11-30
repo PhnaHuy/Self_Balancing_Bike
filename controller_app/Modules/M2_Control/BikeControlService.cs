@@ -232,8 +232,48 @@ public class BikeControlService : IDisposable
 
         string cmd = string.Format(CultureInfo.InvariantCulture, "M:0,{0}\n", CenterSteerAngle);
         _commService.SendLine(cmd);
+        _commService.SendLine("STOP\n");
         MovementCommandDispatched?.Invoke(0, CenterSteerAngle);
-        CommandStatusNotified?.Invoke("ĐÃ KÍCH HOẠT DỪNG KHẨN CẤP!");
+        CommandStatusNotified?.Invoke("ĐÃ KÍCH HOẠT DỪNG KHẨN CẤP (M:0 + STOP)!");
+    }
+
+    /// <summary>
+    /// Bật chế độ cân bằng bánh đà (START / GO\n).
+    /// </summary>
+    public bool SendStartBalanceCommand()
+    {
+        bool ok = _commService.SendLine("GO\n");
+        if (ok)
+        {
+            CommandStatusNotified?.Invoke("Đã gửi lệnh BẬT CÂN BẰNG (GO). Giữ xe thẳng đứng < 0.4° để kích hoạt.");
+        }
+        return ok;
+    }
+
+    /// <summary>
+    /// Tắt chế độ cân bằng và phanh bánh đà (STOP / X\n).
+    /// </summary>
+    public bool SendStopBalanceCommand()
+    {
+        bool ok = _commService.SendLine("STOP\n");
+        if (ok)
+        {
+            CommandStatusNotified?.Invoke("Đã gửi lệnh TẮT CÂN BẰNG (STOP).");
+        }
+        return ok;
+    }
+
+    /// <summary>
+    /// Đảo chiều đáp ứng bánh đà (SIGN\n).
+    /// </summary>
+    public bool SendToggleSignCommand()
+    {
+        bool ok = _commService.SendLine("SIGN\n");
+        if (ok)
+        {
+            CommandStatusNotified?.Invoke("Đã gửi lệnh ĐẢO CHIỀU BÁNH ĐÀ (SIGN).");
+        }
+        return ok;
     }
 
     /// <summary>

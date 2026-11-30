@@ -37,13 +37,17 @@ void nidec_pwm_init() {
     pinMode(PIN_NIDEC_BRAKE, OUTPUT);
     pinMode(PIN_NIDEC_PWM, OUTPUT);
 
+    // Timer2: Fast PWM ~7.8kHz trên chân D3 (đã xác nhận chạy ổn định trên Nidec 24H)
+    TCCR2A = _BV(WGM21) | _BV(WGM20);
+    TCCR2B = _BV(CS21);
+
     g_dirHigh    = true;
-    g_brakeHigh  = true;
+    g_brakeHigh  = (NIDEC_BRAKE_ON_LEVEL == HIGH);
     g_invertPwm  = NIDEC_DEFAULT_INVERT_PWM;
     g_pendingAct = NIDEC_PENDING_NONE;
 
     digitalWrite(PIN_NIDEC_DIR, HIGH);
-    digitalWrite(PIN_NIDEC_BRAKE, HIGH);
+    digitalWrite(PIN_NIDEC_BRAKE, NIDEC_BRAKE_ON_LEVEL);
     nidec_applyImmediatePwm(0);
 }
 
@@ -135,7 +139,7 @@ void nidec_requestBrake(bool brakeHigh) {
 }
 
 void nidec_smoothStopAndBrake() {
-    g_pendingBrake = true;
+    g_pendingBrake = (NIDEC_BRAKE_ON_LEVEL == HIGH);
     nidec_startSmoothStop(NIDEC_PENDING_BRAKE);
 }
 
@@ -148,11 +152,13 @@ bool nidec_toggleInvertPwm() {
 void nidec_setWheelCmd(int16_t wheelCmd) {
     wheelCmd = (int16_t)constrain(wheelCmd, -NIDEC_PWM_MAX_OUT, NIDEC_PWM_MAX_OUT);
     g_pendingAct = NIDEC_PENDING_NONE;
+    g_decelActive = false;
 
-    // Nhả phanh khi điều khiển cân bằng
-    if (g_brakeHigh) {
-        g_brakeHigh = false;
-        digitalWrite(PIN_NIDEC_BRAKE, LOW);
+    // Nhả phanh khi điều khiển cân bằng (HIGH = chạy ở Nidec 24H)
+    const bool releaseHigh = (NIDEC_BRAKE_ON_LEVEL == LOW);
+    if (g_brakeHigh != releaseHigh) {
+        g_brakeHigh = releaseHigh;
+        digitalWrite(PIN_NIDEC_BRAKE, releaseHigh ? HIGH : LOW);
     }
 
     if (wheelCmd == 0) {
@@ -160,9 +166,10 @@ void nidec_setWheelCmd(int16_t wheelCmd) {
         return;
     }
 
-    bool requestedDir = (wheelCmd > 0);
-    if (requestedDir != g_dirHigh) {
-        g_dirHigh = requestedDir;
+    // Khớp cực tính DIR của balance_wheel.cpp: sp > 0 -> LOW, sp <= 0 -> HIGH
+    bool requestedDirHigh = (wheelCmd <= 0);
+    if (requestedDirHigh != g_dirHigh) {
+        g_dirHigh = requestedDirHigh;
         digitalWrite(PIN_NIDEC_DIR, g_dirHigh ? HIGH : LOW);
     }
 

@@ -103,10 +103,13 @@ public partial class MainForm : Form
             _controlService.SteeringTrim = (int)numTrim.Value;
         };
 
-        // M2: Gửi PID, CAL, SAVE
+        // M2: Gửi PID, CAL, SAVE & Bật/Tắt cân bằng
         btnSendPid.Click += BtnSendPid_Click;
         btnCalibrate.Click += BtnCalibrate_Click;
         btnSaveEeprom.Click += BtnSaveEeprom_Click;
+        btnStartBalance.Click += (s, e) => _controlService.SendStartBalanceCommand();
+        btnStopBalance.Click += (s, e) => _controlService.SendStopBalanceCommand();
+        btnToggleSign.Click += (s, e) => _controlService.SendToggleSignCommand();
 
         // M3: Xóa đồ thị & Xóa log
         btnClearGraph.Click += (s, e) => realtimeGraph.Clear();
@@ -251,6 +254,9 @@ public partial class MainForm : Form
         btnSendPid.Enabled = enabled;
         btnCalibrate.Enabled = enabled;
         btnSaveEeprom.Enabled = enabled;
+        btnStartBalance.Enabled = enabled;
+        btnStopBalance.Enabled = enabled;
+        btnToggleSign.Enabled = enabled;
     }
 
     private void CommService_CommandSent(object? sender, string command)

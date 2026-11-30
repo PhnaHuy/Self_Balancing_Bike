@@ -130,8 +130,8 @@ static class Program
 
             // Kiểm tra Dừng khẩn cấp (Emergency Stop)
             controlService.EmergencyStop();
-            Assert(dummyComm.LastSentCommand == "M:0,95\n",
-                "M2.4: Lệnh Dừng khẩn cấp lập tức gửi M:0,95\\n (tốc độ = 0, góc về tâm đã bù Trim)");
+            Assert(dummyComm.SentCommands.Contains("M:0,95\n") && dummyComm.SentCommands.Contains("STOP\n"),
+                "M2.4: Lệnh Dừng khẩn cấp lập tức gửi M:0,95\\n và STOP\\n");
         }
 
         Console.WriteLine("\n=================================================");
@@ -156,6 +156,7 @@ internal class DummySerialService : ISerialCommunicationService
     public string CurrentPortName => "COM_MOCK";
     public int CurrentBaudRate => 9600;
     public string LastSentCommand { get; private set; } = string.Empty;
+    public List<string> SentCommands { get; } = new();
 
     public event EventHandler<ConnectionStateChangedEventArgs>? ConnectionStateChanged;
     public event EventHandler<string>? LineReceived;
@@ -168,6 +169,7 @@ internal class DummySerialService : ISerialCommunicationService
     public bool SendLine(string command)
     {
         LastSentCommand = command.TrimEnd('\r', '\n') + "\n";
+        SentCommands.Add(LastSentCommand);
         CommandSent?.Invoke(this, LastSentCommand);
         return true;
     }
