@@ -46,6 +46,25 @@ public partial class MainForm : Form
 
         // Cấu hình sự kiện UI
         WireUpUiEvents();
+        pnlGraphCard.SizeChanged += (_, _) => LayoutHeaderActions();
+        pnlLogCard.SizeChanged += (_, _) => LayoutHeaderActions();
+        LayoutHeaderActions();
+    }
+
+    private void LayoutHeaderActions()
+    {
+        const int rightInset = 11;
+        const int headerTop = 11;
+        const int gap = 8;
+
+        int graphButtonX = Math.Max(0, pnlGraphCard.ClientSize.Width - rightInset - btnClearGraph.Width);
+        btnClearGraph.Location = new Point(graphButtonX, headerTop);
+
+        int clearLogX = Math.Max(0, pnlLogCard.ClientSize.Width - rightInset - btnClearLog.Width);
+        btnClearLog.Location = new Point(clearLogX, headerTop);
+        chkLogTelemetry.Location = new Point(
+            Math.Max(0, clearLogX - gap - chkLogTelemetry.Width),
+            headerTop);
     }
 
     private void WireUpUiEvents()

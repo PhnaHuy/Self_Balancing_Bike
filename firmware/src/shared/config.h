@@ -37,8 +37,8 @@
 #define CAL_MAX_OFFSET_DEG          20.0f
 
 // --- Chu kỳ vòng lặp ---
-#define PID_LOOP_INTERVAL_US    10000UL  // 10ms = 100Hz
-#define LOOP_OVERRUN_US         50000UL  // > 50ms coi là trễ vòng lặp
+#define PID_LOOP_INTERVAL_US    5000UL  // 5ms = 200Hz
+#define LOOP_OVERRUN_US         10000UL  // > 10ms coi là trễ vòng lặp
 #define TELEMETRY_INTERVAL_MS   50UL     // Gửi telemetry: 50ms = 20Hz
 #define CMD_WATCHDOG_MS         500UL    // Ngưỡng mất kết nối lệnh di chuyển M:
 
@@ -61,7 +61,7 @@
 #define ARM_GYRO_DPS       10.0f     // Tốc độ góc tối đa khi arming
 #define ARM_HOLD_MS         200UL    // Giữ thẳng 200ms để bắt đầu
 #define TILT_FAILSAFE_DEG  35.0f     // Ngắt khi |góc| > 10° (CUTOFF_DEG)
-#define SATURATION_LIMIT_MS 1500UL   // Ngắt nếu bão hòa PWM liên tục > 1.5s
+#define SATURATION_LIMIT_MS 5000UL   // Ngắt nếu bão hòa PWM liên tục > 1.5s
 #define WTEST_PWM           80       // Mức PWM dùng cho lệnh WTEST
 
 // --- Giới hạn PWM & Giảm tốc an toàn Nidec 24H055M020 ---

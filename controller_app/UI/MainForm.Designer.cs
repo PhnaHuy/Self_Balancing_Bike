@@ -382,12 +382,12 @@ partial class MainForm
         chkLogTelemetry.AutoSize = true;
         chkLogTelemetry.Font = new Font("Segoe UI", 9F);
         chkLogTelemetry.ForeColor = Color.FromArgb(155, 170, 195);
-        chkLogTelemetry.Location = new Point(875, 11);
+        chkLogTelemetry.Location = new Point(485, 11);
         chkLogTelemetry.Margin = new Padding(3, 4, 3, 4);
         chkLogTelemetry.Name = "chkLogTelemetry";
         chkLogTelemetry.Size = new Size(158, 24);
         chkLogTelemetry.TabIndex = 1;
-        chkLogTelemetry.Text = "Hiện Telemetry D:...";
+        chkLogTelemetry.Text = "Hiện Telemetry";
         // 
         // btnClearLog
         // 
@@ -396,12 +396,12 @@ partial class MainForm
         btnClearLog.FlatAppearance.BorderColor = Color.FromArgb(50, 62, 85);
         btnClearLog.FlatStyle = FlatStyle.Flat;
         btnClearLog.ForeColor = Color.FromArgb(155, 170, 195);
-        btnClearLog.Location = new Point(1080, 11);
+        btnClearLog.Location = new Point(651, 11);
         btnClearLog.Margin = new Padding(3, 4, 3, 4);
         btnClearLog.Name = "btnClearLog";
-        btnClearLog.Size = new Size(80, 32);
+        btnClearLog.Size = new Size(92, 32);
         btnClearLog.TabIndex = 2;
-        btnClearLog.Text = "Xóa Log";
+        btnClearLog.Text = "Xóa Serial";
         btnClearLog.UseVisualStyleBackColor = false;
         // 
         // rtbConsole
@@ -451,7 +451,7 @@ partial class MainForm
         btnClearGraph.FlatAppearance.BorderColor = Color.FromArgb(50, 62, 85);
         btnClearGraph.FlatStyle = FlatStyle.Flat;
         btnClearGraph.ForeColor = Color.FromArgb(155, 170, 195);
-        btnClearGraph.Location = new Point(754, 11);
+        btnClearGraph.Location = new Point(652, 11);
         btnClearGraph.Margin = new Padding(3, 4, 3, 4);
         btnClearGraph.Name = "btnClearGraph";
         btnClearGraph.Size = new Size(91, 32);

@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("ControllerApp")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+8502d93ff57a8e536bcd607047c1025681284134")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+5f1435f296f3c7c2e205860209d0375a5b6cf799")]
 [assembly: System.Reflection.AssemblyProductAttribute("ControllerApp")]
 [assembly: System.Reflection.AssemblyTitleAttribute("ControllerApp")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
