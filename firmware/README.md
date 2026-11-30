@@ -43,9 +43,9 @@ firmware/
 | `D0` (RX) | UART RX | HC-05 TX | Rút HC-05 khi nạp code! |
 | `D1` (TX) | UART TX | HC-05 RX | Qua cầu phân áp 5V ➔ 3.3V |
 | `D2` | — | — | Không dùng feedback FG/HU/HV/HW |
-| `D3` | Nidec PWM | Nidec 24H | Timer2 OC2B (`analogWrite`), hỗ trợ đảo xung `INV` |
+| `D3` | — | — | Không dùng |
 | `D4` | Nidec DIR | Nidec 24H | Chiều quay bánh đà (`HIGH` / `LOW`) |
-| `D5` | Nidec BRAKE | Nidec 24H | Phanh / Nhả phanh |
+| `D5` | Nidec PWM | Nidec 24H | Timer0 OC0B (`analogWrite`), hỗ trợ đảo xung `INV` |
 | `D6` | L298N ENA (PWM) | L298N | Timer0 OC0A, PWM tốc độ bánh sau |
 | `D7` | L298N IN1 | L298N | Chiều quay H-Bridge |
 | `D8` | L298N IN2 | L298N | Chiều quay H-Bridge |
@@ -53,9 +53,9 @@ firmware/
 | `A4` | SDA | MPU6050 | I2C Data (`100kHz`) |
 | `A5` | SCL | MPU6050 | I2C Clock (`100kHz`) |
 
-> **Lưu ý đấu dây và Timer:** Nidec PWM dùng `D3` (Timer2 OC2B); L298N ENA dùng `D6` (Timer0 OC0A); Servo dùng `D9` (Timer1). Không thay đổi prescaler Timer0 để giữ chính xác `millis()`/`micros()` và PWM L298N.
+> **Lưu ý đấu dây và Timer:** Nidec PWM dùng `D5` (Timer0 OC0B); L298N ENA dùng `D6` (Timer0 OC0A); Servo dùng `D9` (Timer1). Chân BRAKE của Nidec nối cố định lên 5V, không nối vào Arduino. Không thay đổi prescaler Timer0 để giữ chính xác `millis()`/`micros()` và PWM L298N.
 
-> **Điều khiển Nidec 24H055M020:** Firmware dùng chung `shared/nidec_pwm` với chế độ PWM (`analogWrite` trên `D3`), hỗ trợ cờ đảo xung `INV` (`255 - duty` qua `NIDEC_DEFAULT_INVERT_PWM` trong `config.h`) và giảm tốc dần không chặn (`millis()`, bước `5` mỗi `20ms`). Trong chương trình chính, đầu ra PID được kẹp trong `[-200, +200]` (`NIDEC_PWM_MAX_OUT`) và ánh xạ trực tiếp sang `DIR` (`D4`), nhả `BRAKE` (`D5`), và xung PWM trên `D3`. Khi kích hoạt Fail-Safe (`|angle| > 35°`), bánh đà giảm tốc mượt về `0` rồi mới đóng phanh để hạn chế giật/lắc khung xe.
+> **Điều khiển Nidec 24H055M020:** Firmware dùng chung `shared/nidec_pwm` với chế độ PWM (`analogWrite` trên `D5`), hỗ trợ cờ đảo xung `INV` (`255 - duty` qua `NIDEC_DEFAULT_INVERT_PWM` trong `config.h`) và giảm tốc dần không chặn (`millis()`, bước `5` mỗi `20ms`). Trong chương trình chính, đầu ra PID được kẹp trong `[-200, +200]` (`NIDEC_PWM_MAX_OUT`) và ánh xạ sang `DIR` (`D4`) cùng PWM trên `D5`. Chân BRAKE nối cố định lên 5V; firmware không điều khiển chân này. Khi kích hoạt Fail-Safe, bánh đà giảm tốc mượt về `0`.
 
 ---
 
@@ -133,13 +133,13 @@ python -m platformio device monitor -e test_servo    # 9600 baud
    * Có thể kết nối trực tiếp `controller_app/` ở `9600` baud để quan sát biểu đồ góc nghiêng (`pwm_wheel = 0`).
 
 2. **`test_nidec` (9600 baud — đặt xe trên giá đỡ):**
-   * Kiểm tra điều khiển PWM trên `D3`, chiều `D4`, phanh `D5` bằng các lệnh:
-     * `PWM:<0..255>` — đặt mức PWM trên `D3` (áp dụng chế độ `INV` hiện tại).
+   * Kiểm tra điều khiển PWM trên `D5` và chiều `D4` bằng các lệnh:
+     * `PWM:<0..255>` — đặt mức PWM trên `D5` (áp dụng chế độ `INV` hiện tại).
      * `STOP` — giảm tốc dần PWM về `0` không chặn (`millis()`).
-     * `BRAKE:0` | `BRAKE:1` — đặt chân `D5` (`LOW`/`HIGH`); tự giảm tốc về `0` trước nếu motor đang quay.
      * `DIR:0` | `DIR:1` — đặt chân `D4` (`LOW`/`HIGH`); tự giảm tốc về `0` trước nếu motor đang quay.
      * `INV` — bật/tắt đảo xung (`255 - duty`).
-     * `STATUS` — in trạng thái `mode`, `cur`, `target`, `dir`, `brake`, `inv`.
+     * `STATUS` — in trạng thái `mode`, `cur`, `target`, `dir`, `inv`.
+   * Chân BRAKE phải được nối cố định lên 5V; firmware không thay đổi trạng thái phanh.
    * Xác nhận xem phần cứng Nidec cần `INV=ON` hay `INV=OFF` để đồng bộ hằng số `NIDEC_DEFAULT_INVERT_PWM` trong `shared/config.h`.
 
 3. **`test_hc05` (9600 baud):**
@@ -166,7 +166,7 @@ python -m platformio device monitor -e test_servo    # 9600 baud
 > - [ ] Xe đặt trên giá đỡ, bánh đà không chạm đất và tránh xa tay/vật cản
 > - [ ] Nối chung `GND` giữa pin 3S, L7805, Arduino, L298N và Nidec 24H
 > - [ ] L7805 có tụ lọc (`0.33µF` input, `0.1µF` output) và tản nhiệt
-> - [ ] Chân Nidec PWM/DIR/BRAKE đúng `D3`/`D4`/`D5`
+> - [ ] Chân Nidec PWM/DIR đúng `D5`/`D4`; BRAKE nối cố định lên 5V
 > - [ ] Chân L298N ENA/IN1/IN2 đúng `D6`/`D7`/`D8`
 > - [ ] Servo gắn vào `D9`, cấp nguồn 5V riêng từ L7805 (không lấy từ 5V Arduino)
 > - [ ] HC-05 `TX` ➔ `D0(RX)`, `RX` ➔ `D1(TX)` qua cầu phân áp (HC-05 RX chịu 3.3V; `D1` Arduino là 5V)

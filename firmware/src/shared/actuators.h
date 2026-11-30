@@ -4,7 +4,7 @@
 
 void    actuators_init();
 void    actuators_setWheel(float wheel, int8_t sign);  // wheel: lệnh có dấu
-void    actuators_stopWheel();                         // giảm tốc mượt rồi phanh
+void    actuators_stopWheel();                         // giảm tốc mượt, không điều khiển BRAKE
 void    actuators_update(uint32_t nowMs);              // gọi liên tục trong loop()
 bool    actuators_isWheelStopped();
 int16_t actuators_getWheelPwm();                       // PWM đang xuất, dấu theo lệnh

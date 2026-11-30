@@ -28,7 +28,7 @@ void actuators_setWheel(float wheel, int8_t sign) {
 
 void actuators_stopWheel() {
     g_lastWheelCmd = 0;
-    nidec_smoothStopAndBrake();
+    nidec_startSmoothStop();
 }
 
 void actuators_update(uint32_t nowMs)     { nidec_updateDecel(nowMs); }

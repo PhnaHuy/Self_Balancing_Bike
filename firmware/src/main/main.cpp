@@ -1,7 +1,7 @@
 // =============================================================================
 // main.cpp — Chương trình chính cân bằng & điều khiển xe (Arduino Uno R3)
 // Đồng bộ phần cứng theo balance_wheel.cpp + đầy đủ điều khiển Bluetooth (M1–M7):
-//   - Nidec 24H: D3 (7.8kHz PWM đảo), D4 (DIR), D5 (BRAKE: HIGH=chạy, LOW=phanh)
+//   - Nidec 24H: D5 (PWM đảo), D4 (DIR), BRAKE nối cố định lên 5V
 //   - MPU6050  : I2C trực tiếp 100kHz, ACC_SIGN=-1, GYRO_AMOUNT=0.996, GYRO_LPF=0.4
 //   - L298N    : D6 (ENA), D7 (IN1), D8 (IN2) qua lệnh M:<speed>,<angle>\n
 //   - Servo    : D9 qua lệnh M:<speed>,<angle>\n

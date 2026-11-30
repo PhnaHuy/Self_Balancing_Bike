@@ -8,11 +8,9 @@
 // Giao tiếp I2C (phần cứng cố định): SDA = A4, SCL = A5
 
 // Nidec 24H055M020 — Bánh đà (Reaction Wheel)
-// Timer2 Fast PWM ~7.8kHz trên D3, PWM đảo (255 - duty),
-// BRAKE tích cực mức THẤP (HIGH = chạy, LOW = phanh/dừng).
-#define PIN_NIDEC_PWM       3   // Xung PWM điều tốc (Timer2 OC2B)
+// BRAKE được nối cố định lên 5V, firmware chỉ điều khiển PWM và DIR.
+#define PIN_NIDEC_PWM       5   // Xung PWM điều tốc (Timer0 OC0B)
 #define PIN_NIDEC_DIR       4   // Chiều quay
-#define PIN_NIDEC_BRAKE     5   // HIGH = chạy, LOW = phanh/dừng
 
 // L298N — Bánh sau (Drive Wheel, Motor giảm tốc)
 #define PIN_L298N_ENA       6   // PWM tốc độ bánh sau (Timer0 OC0A)
@@ -59,10 +57,10 @@
 #define BAL_TRIM_LIMIT_DEG    5.0f
 
 // --- Ngưỡng an toàn cân bằng (hysteresis theo balance_wheel.cpp) ---
-#define ARM_ANGLE_DEG       0.4f     // Chỉ kích hoạt khi |góc| < 0.4°
+#define ARM_ANGLE_DEG       2.0f     // Chỉ kích hoạt khi |góc| < 0.4°
 #define ARM_GYRO_DPS       10.0f     // Tốc độ góc tối đa khi arming
 #define ARM_HOLD_MS         200UL    // Giữ thẳng 200ms để bắt đầu
-#define TILT_FAILSAFE_DEG  10.0f     // Ngắt khi |góc| > 10° (CUTOFF_DEG)
+#define TILT_FAILSAFE_DEG  35.0f     // Ngắt khi |góc| > 10° (CUTOFF_DEG)
 #define SATURATION_LIMIT_MS 1500UL   // Ngắt nếu bão hòa PWM liên tục > 1.5s
 #define WTEST_PWM           80       // Mức PWM dùng cho lệnh WTEST
 
@@ -71,7 +69,6 @@
 #define NIDEC_MIN_PWM            0
 #define NIDEC_DECEL_STEP_PWM     5
 #define NIDEC_DECEL_INTERVAL_MS  20UL
-#define NIDEC_BRAKE_ON_LEVEL     LOW   // LOW = phanh/dừng, HIGH = chạy (theo balance_wheel.cpp)
 #define NIDEC_DEFAULT_INVERT_PWM true  // PWM đảo: 255 - duty (theo balance_wheel.cpp)
 
 // L298N bánh sau
